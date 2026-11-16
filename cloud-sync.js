@@ -31,8 +31,10 @@ function signature(b){return [String(b.book||'').toLowerCase(),String(b.selectio
    changes) and editedAt (set when ANY field changes — stake, payout, odds,
    selection, note...). A ticket's freshness score is the newer of the two.
    Settled (Won/Lost/Void) beats Open; if both sides are settled but differ,
-   the newer score wins; a stamped edit/reopen made after the result was
-   recorded also wins, so fixing a slip on one device sticks everywhere.
+   the newer score wins. Against a settled result, only a genuine reopen —
+   a status change stamped in resultUpdatedAt after the result was
+   recorded — wins; a field edit (editedAt) on a stale Open copy never
+   un-records a result.
    With no stamps on either side the cloud copy wins — unless the ticket
    was edited on this device during this session (tracked in sessionDirty). */
 const SETTLED=new Set(['Won','Lost','Void']);
@@ -56,10 +58,14 @@ if(ls===rs){
 const lSet=SETTLED.has(ls),rSet=SETTLED.has(rs);
 if(lSet!==rSet){
  const openSide=lSet?r:l,settledSide=lSet?l:r;
- const os=scoreMs(openSide),ss=scoreMs(settledSide);
- // A stamped edit/reopen made AFTER the result was recorded wins;
- // anything older (or unstamped) still loses to the recorded result.
- if(os!==null&&ss!==null&&os>ss)return openSide;
+ const os=stampMs(openSide),ss=stampMs(settledSide);
+ // Only a genuine REOPEN beats a recorded result: the Open side must carry
+ // a resultUpdatedAt (stamped when its STATUS changed) newer than the
+ // settled side's. A mere field edit (editedAt) on a stale Open copy must
+ // never un-record a result — the persist hook can stamp editedAt on a
+ // device that simply holds an old copy, and letting that win un-won
+ // cloud-graded tickets on every sync (and pushed the stale copy back).
+ if(os!==null&&(ss===null||os>ss))return openSide;
  return settledSide;
  }
 const lt=scoreMs(l),rt=scoreMs(r);
