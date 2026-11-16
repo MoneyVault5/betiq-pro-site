@@ -421,7 +421,7 @@ body:before{opacity:.14!important;pointer-events:none!important}
 <p class="notice">Paste a DraftKings, Novig, Kalshi, Polymarket, FanDuel, or other bet link. Links that expose only an event ID cannot reveal your private wager, so you can complete the ticket in the review form.</p>
 <div class="share-import-row"><input id="betShareUrl" type="url" placeholder="Paste a bet share link (https://…)" aria-label="Bet share link"><button class="primary" type="button" id="readShareLink">Read link</button></div>
 <p class="notice" id="shareStatus" role="status"></p>
-</div><div class="notice" id="slipStatus" role="status"></div><div id="slipPreview"></div><div id="slipReview"></div></section><form id="betForm"><div class="fields"><label>Game / Matchup<input id="game" placeholder="Ravens @ Bills" required=""/></label><label>Player / Selection<input id="selection" placeholder="Derrick Henry over 79.5 yards" required=""/></label><label>Odds (American)<input id="odds" placeholder="-110" required="" type="number"/></label><label>Stake ($)<input id="stake" min="0.01" placeholder="10" required="" step="0.01" type="number"/></label><label>Sportsbook<select id="book"><option>DraftKings</option><option>Novig</option><option>FanDuel</option><option>Kalshi</option><option>Polymarket</option><option>Other</option></select></label><label>Sport<select id="sport"><option>NFL</option><option>NBA</option><option>NCAAF</option><option>MLB</option><option>Other</option></select></label><label>Status<select id="status"><option>Open</option><option>Won</option><option>Lost</option><option>Void</option></select></label></div><p><button class="primary" type="submit">Save Bet</button></p></form><div class="saved" id="saved"></div><button id="resetAllBets" type="button" class="reset-bets">Clear all saved bets</button></div><section id="liveRecordPage" hidden style="padding:16px 0">
+</div><div class="notice" id="slipStatus" role="status"></div><div id="slipPreview"></div><div id="slipReview"></div></section><form id="betForm"><div class="fields"><label>Game / Matchup<input id="game" placeholder="Ravens @ Bills" required=""/></label><label>Player / Selection<input id="selection" placeholder="Derrick Henry over 79.5 yards" required=""/></label><label>Odds (American)<input id="odds" placeholder="-110" required="" type="number"/></label><label>Stake ($)<input id="stake" min="0.01" placeholder="10" required="" step="0.01" type="number"/></label><label>Sportsbook<select id="book"><option>DraftKings</option><option>Novig</option><option>FanDuel</option><option>Kalshi</option><option>Polymarket</option><option>Other</option></select></label><label>Sport<select id="sport"><option>NFL</option><option>NBA</option><option>NCAAF</option><option>MLB</option><option>Other</option></select></label><label>Status<select id="status"><option>Open</option><option>Won</option><option>Lost</option><option>Void</option></select></label><label>Bet Timing<select id="betTiming"><option value="">Unknown</option><option value="pregame">Pregame</option><option value="live">Live (In-Game)</option></select></label></div><p><button class="primary" type="submit">Save Bet</button></p></form><div class="saved" id="saved"></div><button id="resetAllBets" type="button" class="reset-bets">Clear all saved bets</button></div><section id="liveRecordPage" hidden style="padding:16px 0">
 <div id="liveRecordHero" class="live-record-hero"><div class="live-record-eyebrow">🔴 LIVE BETTING · PERSONAL RECORD</div><div class="live-record-score" id="liveRecordScore">0 <span>W</span> – 0 <span>L</span></div><div class="live-record-caption" id="liveRecordCaption">Your live betting results</div></div><h3 style="color:#73ffb0;text-shadow:0 0 10px #1dfc82">LIVE BETTING TICKETS</h3>
 <p class="notice">Your in-game bets are tracked separately here. Results update immediately when you mark a ticket Winner or Loser. Overall dashboard totals include these bets.</p>
 <div id="liveRecordStats" class="live-record-stats"></div>
@@ -548,6 +548,32 @@ function payoutFor(b){
  const stake=Number(b.stake)||0,odds=Number(b.odds)||0;
  return odds===0?0:stake+(odds>0?stake*odds/100:stake*100/Math.abs(odds));
 }
+function timingOf(b){
+ if(b.timing==='live'||b.timing==='pregame')return b.timing;
+ if(b.liveBet===true||String(b.betType||'').toLowerCase()==='live')return 'live';
+ if(b.liveBet===false||String(b.betType||'').toLowerCase()==='pregame')return 'pregame';
+ return 'unknown';
+}
+function cashOutInfo(b){
+ const list=Array.isArray(b.cashOuts)?b.cashOuts:[];
+ const stake=Number(b.stake)||0;
+ const portion=list.reduce((s,c)=>s+(Number(c&&c.stakePortion)||0),0);
+ const received=list.reduce((s,c)=>s+(Number(c&&c.amount)||0),0);
+ const remStake=Math.max(0,stake-portion);
+ const remPayout=stake>0?(Number(b.payout)||0)*remStake/stake:0;
+ return {list,portion,received,remStake,remPayout,has:list.length>0};
+}
+function receivedFor(b){
+ const ci=cashOutInfo(b);
+ if(!ci.has)return payoutFor(b);
+ return ci.received+ci.remPayout;
+}
+function settledNet(b){
+ const ci=cashOutInfo(b);const stake=Number(b.stake)||0;
+ if(b.status==='Won')return (ci.has?ci.received+ci.remPayout:payoutFor(b))-stake;
+ if(b.status==='Lost')return (ci.has?ci.received:0)-stake;
+ return 0;
+}
 function ticketOdds(b){
  const odds=Number(b.odds);
  if(odds)return (odds>0?'+':'')+odds;
@@ -561,7 +587,7 @@ function persist(){
 }
 function saveBet(b){
  const normalized={...b,id:b.id||('bet-'+Date.now()+'-'+Math.random().toString(36).slice(2)),placedAt:b.placedAt||new Date().toISOString(),sport:b.sport||inferredSport((b.game||'')+' '+(b.selection||'')),stake:Number(b.stake)||0,odds:Number(b.odds)||0,payout:Number(b.payout)||0,status:b.status||'Open'};
- bets.push(normalized);if(!persist()){bets.pop();return false}renderBets();return true;
+ if(normalized.timing==='live'||normalized.timing==='pregame'){normalized.betType=normalized.timing;normalized.liveBet=normalized.timing==='live'}else{delete normalized.timing}bets.push(normalized);if(!persist()){bets.pop();return false}renderBets();return true;
 }
 function renderBoard(){
  const root=node('boardRows');root.replaceChildren();
@@ -621,15 +647,15 @@ function renderDashboard(){
  const lost=bets.filter(b=>b.status==='Lost');
  const settled=[...won,...lost];
  const settledStake=settled.reduce((sum,b)=>sum+(Number(b.stake)||0),0);
- const net=won.reduce((sum,b)=>sum+(payoutFor(b)-(Number(b.stake)||0)),0)-lost.reduce((sum,b)=>sum+(Number(b.stake)||0),0);
+ const net=settled.reduce((sum,b)=>sum+settledNet(b),0);
  const winRate=settled.length?100*won.length/settled.length:0;
  const roi=settledStake?100*net/settledStake:0;
  node('kpiWinRate').textContent=pct(winRate);node('kpiROI').textContent=pct(roi);
  node('kpiProfit').textContent=absMoney(net);node('kpiProfit').classList.toggle('green',net>=0);
  node('kpiProfit').style.color=net<0?'#ff667a':'';
 
- const liveBets=bets.filter(b=>b.liveBet===true||String(b.betType||'').toLowerCase()==='live');
- const pregameBets=bets.filter(b=>b.liveBet!==true&&String(b.betType||'').toLowerCase()!=='live');
+ const liveBets=bets.filter(b=>timingOf(b)==='live');
+ const pregameBets=bets.filter(b=>timingOf(b)==='pregame');
  const setRecord=(id,detailId,arr)=>{const w=arr.filter(b=>b.status==='Won').length,l=arr.filter(b=>b.status==='Lost').length,p=arr.filter(b=>b.status==='Open').length;const target=node(id),detail=node(detailId);if(target){target.replaceChildren();const a=document.createElement('span'),sep=document.createElement('span'),z=document.createElement('span');a.className='record-wins';a.textContent=String(w);sep.className='record-separator';sep.textContent=' – ';z.className='record-losses';z.textContent=String(l);target.append(a,sep,z)}if(detail)detail.textContent=(w+l)+' settled · '+p+' pending'};
  setRecord('homeOverallRecord','homeOverallDetail',bets);
  setRecord('homeLiveRecord','homeLiveDetail',liveBets);
@@ -638,26 +664,26 @@ function renderDashboard(){
  node('statLive').textContent=open.length;node('statPending').textContent=open.length;
  node('statWon').textContent=won.length;node('statLost').textContent=lost.length;
  node('statWagered').textContent=money(bets.filter(b=>b.status!=='Void').reduce((sum,b)=>sum+(Number(b.stake)||0),0));
- node('statPotential').textContent=money(open.reduce((sum,b)=>sum+payoutFor(b),0));
+ node('statPotential').textContent=money(open.reduce((sum,b)=>sum+receivedFor(b),0));
  node('statRecord').textContent=`${won.length} – ${lost.length}`;
  node('donutValue').textContent=Math.round(winRate)+'%';
  node('winDonut').style.background=settled.length?`conic-gradient(#65ff31 0 ${winRate}%, #274052 ${winRate}% 100%)`:'conic-gradient(#274052 0 100%)';
  const resultList=bets.filter(b=>b.status==='Won'||b.status==='Lost').slice(-6);
- const max=Math.max(1,...resultList.map(b=>Math.abs(b.status==='Won'?payoutFor(b)-(Number(b.stake)||0):-(Number(b.stake)||0))));
+ const max=Math.max(1,...resultList.map(b=>Math.abs(settledNet(b))));
  [...node('performanceBars').children].forEach((bar,i)=>{
-  const b=resultList[i];const profit=b?(b.status==='Won'?payoutFor(b)-(Number(b.stake)||0):-(Number(b.stake)||0)):0;
+  const b=resultList[i];const profit=b?settledNet(b):0;
   bar.style.height=b?Math.max(6,Math.round(Math.abs(profit)/max*85))+'%':'0';
   bar.style.background=profit<0?'linear-gradient(#ff6f6f,#b70059)':'linear-gradient(#65ff23,#00d0fd)';
   bar.title=b?`${b.status} · ${absMoney(profit)}`:'';
  });
  node('performanceNote').textContent=resultList.length?'Last '+resultList.length+' settled tickets · win/loss profit (bar height = dollar magnitude)':'No settled bets yet';
  const breakdown=node('performanceBreakdown');breakdown.replaceChildren();
- resultList.forEach((b,i)=>{const net=b.status==='Won'?payoutFor(b)-Number(b.stake||0):-Number(b.stake||0);const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #24425b;padding:5px 0';const a=document.createElement('span');a.textContent='Bar '+(i+1)+' · '+(b.status==='Won'?'WIN':'LOSS');const z=document.createElement('strong');z.style.color=net>=0?'#39ffa5':'#ff6b9a';z.textContent=absMoney(net);row.append(a,z);breakdown.append(row)});
+ resultList.forEach((b,i)=>{const net=settledNet(b);const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #24425b;padding:5px 0';const a=document.createElement('span');a.textContent='Bar '+(i+1)+' · '+(b.status==='Won'?'WIN':'LOSS');const z=document.createElement('strong');z.style.color=net>=0?'#39ffa5':'#ff6b9a';z.textContent=absMoney(net);row.append(a,z);breakdown.append(row)});
  if(!resultList.length)breakdown.textContent='Each bar will represent one settled bet. Green/blue = profit; red = loss.';
  const exposure=node('dashboardExposure');exposure.replaceChildren();
  const pendingStake=open.reduce((n,b)=>n+Number(b.stake||0),0),settledRisk=settled.reduce((n,b)=>n+Number(b.stake||0),0),totalRisk=pendingStake+settledRisk;
  for(const [name,value,color] of [['Pending risk',pendingStake,'#00e5ff'],['Settled risk',settledRisk,'#a85cff']]){const box=document.createElement('div');const top=document.createElement('div');top.style.cssText='display:flex;justify-content:space-between;font-size:12px;color:#d8efff';top.textContent=name;const amount=document.createElement('strong');amount.textContent=money(value);top.append(amount);const track=document.createElement('div');track.style.cssText='height:9px;background:#20344d;border-radius:9px;margin-top:5px;overflow:hidden';const fill=document.createElement('div');fill.style.cssText='height:100%;border-radius:9px;background:'+color+';box-shadow:0 0 9px '+color+';width:'+(totalRisk?100*value/totalRisk:0)+'%';track.append(fill);box.append(top,track);exposure.append(box)}
- const mixRoot=node('dashBetMix');if(mixRoot){mixRoot.replaceChildren();const pending=open.filter(b=>Number(b.stake)>0),total=pending.reduce((n,b)=>n+Number(b.stake||0),0);const categories=[['Live',pending.filter(b=>b.liveBet===true||b.betType==='live'),'#36c4c7'],['Pregame',pending.filter(b=>b.liveBet!==true&&b.betType!=='live'),'#a78bfa']];for(const [name,arr,color] of categories){const amount=arr.reduce((n,b)=>n+Number(b.stake||0),0),share=total?100*amount/total:0;const row=document.createElement('div');row.className='dash-mix-row';const top=document.createElement('div');top.className='dash-mix-top';const left=document.createElement('span');left.textContent=name+' · '+arr.length+' bets';const right=document.createElement('strong');right.textContent=share.toFixed(0)+'% · '+money(amount);top.append(left,right);const track=document.createElement('div');track.className='dash-mix-track';const fill=document.createElement('div');fill.className='dash-mix-fill';fill.style.width=share+'%';fill.style.background=color;track.append(fill);row.append(top,track);mixRoot.append(row)}if(!total){const msg=document.createElement('p');msg.style.color='#92b4cb';msg.textContent='No pending stake to allocate yet.';mixRoot.append(msg)}}
+ const mixRoot=node('dashBetMix');if(mixRoot){mixRoot.replaceChildren();const pending=open.filter(b=>Number(b.stake)>0),total=pending.reduce((n,b)=>n+Number(b.stake||0),0);const categories=[['Live',pending.filter(b=>timingOf(b)==='live'),'#36c4c7'],['Pregame',pending.filter(b=>timingOf(b)==='pregame'),'#a78bfa']];for(const [name,arr,color] of categories){const amount=arr.reduce((n,b)=>n+Number(b.stake||0),0),share=total?100*amount/total:0;const row=document.createElement('div');row.className='dash-mix-row';const top=document.createElement('div');top.className='dash-mix-top';const left=document.createElement('span');left.textContent=name+' · '+arr.length+' bets';const right=document.createElement('strong');right.textContent=share.toFixed(0)+'% · '+money(amount);top.append(left,right);const track=document.createElement('div');track.className='dash-mix-track';const fill=document.createElement('div');fill.className='dash-mix-fill';fill.style.width=share+'%';fill.style.background=color;track.append(fill);row.append(top,track);mixRoot.append(row)}if(!total){const msg=document.createElement('p');msg.style.color='#92b4cb';msg.textContent='No pending stake to allocate yet.';mixRoot.append(msg)}}
  const recent=node('dashboardRecentResults');recent.textContent=settled.length?won.length+' wins · '+lost.length+' losses · '+pct(winRate)+' win rate across '+settled.length+' settled tickets.':'Settle a bet to start your recent-results summary.';
  renderBoard();
 }
@@ -665,7 +691,7 @@ function renderAnalyticsCharts(){
  const ids=['analyticsTrendCanvas','analyticsLiveTrendCanvas','analyticsPregameTrendCanvas','analyticsBookCanvas','analyticsOutcomeCanvas','analyticsLiveVsPregame'];
  if(typeof Chart==='undefined'){for(const id of ids){const el=node(id);if(el){el.hidden=true;if(!el.nextElementSibling||!el.nextElementSibling.classList.contains('chartFallback')){const p=document.createElement('p');p.className='chartFallback';p.textContent='Charts unavailable: chart library did not load.';el.after(p)}}}return}
  const settled=bets.filter(b=>b.status==='Won'||b.status==='Lost').sort((a,b)=>String(a.placedAt||'').localeCompare(String(b.placedAt||'')));
- const pl=b=>b.status==='Won'?payoutFor(b)-Number(b.stake||0):-Number(b.stake||0);
+ const pl=b=>settledNet(b);
  const palette={teal:'#43d9c5',violet:'#a78bfa',rose:'#fb7185',blue:'#60a5fa',gold:'#f5c46b',grid:'rgba(125,165,195,.10)'};
  Chart.defaults.color='#9db8cc';Chart.defaults.font.family='Inter,system-ui,-apple-system,sans-serif';
  const base={responsive:true,maintainAspectRatio:false,animation:{duration:450},plugins:{legend:{labels:{color:'#a9c3d7',usePointStyle:true,boxWidth:8,padding:15}},tooltip:{backgroundColor:'#12263b',borderColor:'#36536a',borderWidth:1,titleColor:'#fff',bodyColor:'#d7eaf7',padding:12}},layout:{padding:{top:8,bottom:4}}};
@@ -676,14 +702,14 @@ function renderAnalyticsCharts(){
  const ctx=node('analyticsTrendCanvas')?.getContext('2d');let fill='rgba(67,217,197,.10)';if(ctx){const g=ctx.createLinearGradient(0,0,0,230);g.addColorStop(0,'rgba(67,217,197,.25)');g.addColorStop(1,'rgba(67,217,197,0)');fill=g}
  draw('analyticsTrendCanvas','line',{labels:['Start',...settled.map((b,i)=>'Bet '+(i+1))],datasets:[{label:'Cumulative net P/L',data:cumulative,borderColor:palette.teal,backgroundColor:fill,fill:true,tension:.32,pointRadius:settled.length>20?0:3,pointHoverRadius:5,pointBackgroundColor:palette.teal,pointBorderColor:'#102234',pointBorderWidth:2,borderWidth:2.5}]},{interaction:{intersect:false,mode:'index'},plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'Net P/L: $'+Number(c.parsed.y).toFixed(2)}}},scales:{x:{...axis,grid:{display:false},ticks:{color:'#8ca9bf',maxTicksLimit:7}},y:{...axis,ticks:{color:'#8ca9bf',callback:v=>'$'+v}}}});
  const trendFor=(id,headlineId,subset,color)=>{let running=0;const values=[0,...subset.map(b=>(running+=pl(b)))];const head=node(headlineId);if(head)head.textContent=(running<0?'−':'')+'$'+Math.abs(running).toFixed(2)+' net';draw(id,'line',{labels:['Start',...subset.map((b,i)=>'Bet '+(i+1))],datasets:[{label:'Net P/L',data:values,borderColor:color,backgroundColor:color+'22',fill:true,tension:.35,pointRadius:subset.length>20?0:3,borderWidth:3}]},{plugins:{legend:{display:false}},scales:{x:{...axis,grid:{display:false}},y:{...axis,ticks:{callback:v=>'$'+v}}}})};
- const settledLive=settled.filter(b=>b.liveBet===true||b.betType==='live');
- const settledPregame=settled.filter(b=>b.liveBet!==true&&b.betType!=='live');
+ const settledLive=settled.filter(b=>timingOf(b)==='live');
+ const settledPregame=settled.filter(b=>timingOf(b)==='pregame');
  trendFor('analyticsLiveTrendCanvas','analyticsLiveTrendHeadline',settledLive,'#ff943b');
  trendFor('analyticsPregameTrendCanvas','analyticsPregameTrendHeadline',settledPregame,'#ffdc42');
  const books=new Map();for(const b of settled){const k=b.book||'Other';books.set(k,(books.get(k)||0)+pl(b))}
  draw('analyticsBookCanvas','bar',{labels:[...books.keys()],datasets:[{label:'Net P/L',data:[...books.values()],backgroundColor:[...books.values()].map(v=>v>=0?palette.teal:palette.rose),borderRadius:5,maxBarThickness:25}]},{indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{...axis,ticks:{color:'#8ca9bf',callback:v=>'$'+v}},y:{...axis,grid:{display:false}}}});
  draw('analyticsOutcomeCanvas','doughnut',{labels:['Won','Lost','Pending','Void'],datasets:[{data:['Won','Lost','Open','Void'].map(st=>bets.filter(b=>b.status===st).length),backgroundColor:[palette.teal,palette.rose,palette.blue,palette.gold],borderColor:'#0c1b2d',borderWidth:3,hoverOffset:5}]},{cutout:'74%',plugins:{legend:{position:'bottom',labels:{color:'#adc7da',usePointStyle:true,boxWidth:8,padding:12}}}});
- const live=bets.filter(b=>b.liveBet===true||b.betType==='live'),pregame=bets.filter(b=>b.liveBet!==true&&b.betType!=='live');
+ const live=bets.filter(b=>timingOf(b)==='live'),pregame=bets.filter(b=>timingOf(b)==='pregame');
  const done=arr=>arr.filter(b=>b.status==='Won'||b.status==='Lost'),net=arr=>done(arr).reduce((n,b)=>n+pl(b),0);
  const rate=arr=>done(arr).length?(100*done(arr).filter(b=>b.status==='Won').length/done(arr).length).toFixed(1)+'%':'—';
  draw('analyticsLiveVsPregame','bar',{labels:['Live betting','Pregame'],datasets:[{label:'Net profit / loss ($)',data:[net(live),net(pregame)],backgroundColor:[palette.teal,palette.violet],borderRadius:7,maxBarThickness:42}]},{indexAxis:'y',plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'Net P/L: $'+Number(c.parsed.x).toFixed(2)}}},scales:{x:{...axis,ticks:{color:'#8ca9bf',callback:v=>'$'+v}},y:{...axis,grid:{display:false}}}});
@@ -697,7 +723,7 @@ function renderAnalytics(){
  const settled=bets.filter(b=>b.status==='Won'||b.status==='Lost');
  const won=settled.filter(b=>b.status==='Won'),lost=settled.filter(b=>b.status==='Lost');
  const stakeOf=arr=>arr.reduce((n,b)=>n+(Number(b.stake)||0),0);
- const profitOf=arr=>arr.reduce((n,b)=>n+(b.status==='Won'?payoutFor(b)-(Number(b.stake)||0):b.status==='Lost'?-(Number(b.stake)||0):0),0);
+ const profitOf=arr=>arr.reduce((n,b)=>n+settledNet(b),0);
  const rate=arr=>{const w=arr.filter(b=>b.status==='Won').length;return arr.length?(100*w/arr.length).toFixed(1)+'%':'—'};
  const make=(label,value)=>{const div=document.createElement('div');div.style.cssText='padding:14px;border:1px solid #2d8e9d;border-radius:10px;background:#0b2036';const a=document.createElement('div');a.style.cssText='font-size:12px;color:#a5c5d5';a.textContent=label;const v=document.createElement('div');v.style.cssText='font-size:23px;font-weight:800;margin-top:5px';v.textContent=value;div.append(a,v);return div};
  metrics.replaceChildren(
@@ -708,17 +734,17 @@ function renderAnalytics(){
  );
  const renderGroups=(root,groups)=>{root.replaceChildren();for(const [name,arr] of groups){const done=arr.filter(b=>b.status==='Won'||b.status==='Lost');const row=document.createElement('div');row.style.cssText='padding:11px 2px;border-bottom:1px solid #244359;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap';const title=document.createElement('strong');title.textContent=name+' · '+arr.length+' bets';const stat=document.createElement('span');stat.textContent=done.length+' settled · '+rate(done)+' win · '+absMoney(profitOf(done));row.append(title,stat);root.append(row)}if(!groups.length)root.textContent='No tickets yet.'};
  const byBook=new Map();for(const b of bets){const k=b.book||'Other';if(!byBook.has(k))byBook.set(k,[]);byBook.get(k).push(b)}renderGroups(books,[...byBook]);
- renderGroups(types,[['Live',bets.filter(b=>b.liveBet===true||b.betType==='live')],['Pregame / regular',bets.filter(b=>b.liveBet!==true&&b.betType!=='live')]]);
+ renderGroups(types,[['Live',bets.filter(b=>timingOf(b)==='live')],['Pregame',bets.filter(b=>timingOf(b)==='pregame')],['Unknown / unclassified',bets.filter(b=>timingOf(b)==='unknown')]]);
  recent.replaceChildren();if(!settled.length){recent.textContent='No settled bets yet. Mark a ticket Winner or Loser to start tracking results.'}else for(const b of settled.slice().reverse().slice(0,12)){const row=document.createElement('div');row.style.cssText='padding:10px 2px;border-bottom:1px solid #244359';row.textContent=(b.status==='Won'?'✓ ':'✕ ')+(b.selection||b.game||'Ticket')+' · '+(b.book||'Other')+' · '+absMoney(profitOf([b]));recent.append(row)}
 }
 function renderLiveRecord(){
  const stats=node('liveRecordStats'),list=node('liveRecordTickets');
  if(!stats||!list)return;
  list.replaceChildren();
- const live=bets.filter(b=>b.liveBet===true||b.betType==='live');
+ const live=bets.filter(b=>timingOf(b)==='live');
  const wins=live.filter(b=>b.status==='Won'),losses=live.filter(b=>b.status==='Lost'),open=live.filter(b=>b.status==='Open');
  const risk=[...wins,...losses].reduce((n,b)=>n+(Number(b.stake)||0),0);
- const net=wins.reduce((n,b)=>n+payoutFor(b)-(Number(b.stake)||0),0)-losses.reduce((n,b)=>n+(Number(b.stake)||0),0);
+ const net=[...wins,...losses].reduce((n,b)=>n+settledNet(b),0);
  const score=node('liveRecordScore'),caption=node('liveRecordCaption');
  if(score)score.textContent=wins.length+' W – '+losses.length+' L';
  if(caption)caption.textContent=(wins.length+losses.length)+' settled live bets · '+open.length+' pending';
@@ -738,10 +764,11 @@ function renderLiveRecord(){
    btn.addEventListener('click',()=>{const prior=b.status;b.status=status;if(!persist()){b.status=prior;return;}renderBets();});
    actions.append(btn);
   }
+  const editBtn=document.createElement('button');editBtn.type='button';editBtn.textContent='\u270e Edit';editBtn.style.cssText='padding:9px 14px;border-radius:8px;border:1px solid #f5c46b;background:#09162d;color:white;cursor:pointer';editBtn.addEventListener('click',()=>{if(window.BetLabHistory&&window.BetLabHistory.openById)window.BetLabHistory.openById(String(b.id))});actions.append(editBtn);
   card.append(actions);list.append(card);
  }
 }
-function setupRecordClicks(){const panel=document.getElementById('recordTodayPanel');if(!panel)return;for(const type of ['live','pregame']){const card=document.querySelector('#dashboard .record-breakdown-item.'+type);if(!card)continue;card.setAttribute('role','button');card.tabIndex=0;const show=()=>{const today=new Date().toLocaleDateString('en-CA');const rows=bets.filter(b=>{const live=b.liveBet===true||String(b.betType||'').toLowerCase()==='live';if(live!==(type==='live'))return false;const d=new Date(b.placedAt||b.importedAt||'');return !isNaN(d.getTime())&&d.toLocaleDateString('en-CA')===today});panel.replaceChildren();panel.hidden=false;const close=document.createElement('button');close.textContent='Close';close.onclick=()=>panel.hidden=true;const h=document.createElement('h3');h.textContent=(type==='live'?'Live Betting':'Pregame')+' — Today ('+rows.length+')';panel.append(close,h);if(!rows.length){const p=document.createElement('p');p.textContent='No tickets dated today.';panel.append(p)}for(const b of rows){const div=document.createElement('div');div.className='ticket';const name=document.createElement('strong');name.textContent=b.selection||b.game||'Ticket';const detail=document.createElement('p');detail.textContent=(b.book||'Sportsbook')+' · '+(b.status||'Open')+' · Stake '+money(b.stake)+' · Payout '+money(payoutFor(b));div.append(name,detail);panel.append(div)}panel.scrollIntoView({behavior:'smooth',block:'start'})};card.addEventListener('click',show);card.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show()}})}}setupRecordClicks();
+function setupRecordClicks(){const panel=document.getElementById('recordTodayPanel');if(!panel)return;for(const type of ['live','pregame']){const card=document.querySelector('#dashboard .record-breakdown-item.'+type);if(!card)continue;card.setAttribute('role','button');card.tabIndex=0;const show=()=>{const today=new Date().toLocaleDateString('en-CA');const rows=bets.filter(b=>{const live=timingOf(b)==='live';if(live!==(type==='live'))return false;const d=new Date(b.placedAt||b.importedAt||'');return !isNaN(d.getTime())&&d.toLocaleDateString('en-CA')===today});panel.replaceChildren();panel.hidden=false;const close=document.createElement('button');close.textContent='Close';close.onclick=()=>panel.hidden=true;const h=document.createElement('h3');h.textContent=(type==='live'?'Live Betting':'Pregame')+' — Today ('+rows.length+')';panel.append(close,h);if(!rows.length){const p=document.createElement('p');p.textContent='No tickets dated today.';panel.append(p)}for(const b of rows){const div=document.createElement('div');div.className='ticket';const name=document.createElement('strong');name.textContent=b.selection||b.game||'Ticket';const detail=document.createElement('p');detail.textContent=(b.book||'Sportsbook')+' · '+(b.status||'Open')+' · Stake '+money(b.stake)+' · Payout '+money(payoutFor(b));div.append(name,detail);panel.append(div)}panel.scrollIntoView({behavior:'smooth',block:'start'})};card.addEventListener('click',show);card.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show()}})}}setupRecordClicks();
 function renderBets(){
  const el=node('saved');el.replaceChildren();
  const heading=document.createElement('h3');heading.textContent=`Your Saved Bets (${bets.length})`;el.append(heading);
@@ -761,6 +788,7 @@ function renderBets(){
   statusLabel.append(select);controls.append(statusLabel);
   const del=document.createElement('button');del.type='button';del.className='ticket-delete';del.textContent='Delete';del.title='Delete this saved ticket';
   del.onclick=()=>{if(!confirm('Delete this ticket?'))return;const index=bets.findIndex(x=>x===b);bets.splice(index,1);if(!persist())bets.splice(index,0,b);renderBets()};
+  const edit=document.createElement('button');edit.type='button';edit.className='ticket-edit';edit.textContent='Edit';edit.title='Edit this ticket';edit.onclick=()=>{if(window.BetLabHistory&&window.BetLabHistory.openById)window.BetLabHistory.openById(String(b.id))};controls.append(edit);
   controls.append(del);row.append(controls);el.append(row);
  });
  node('resetAllBets').hidden=!bets.length;
@@ -771,7 +799,7 @@ function renderBets(){
 node('betForm').addEventListener('submit',e=>{
  e.preventDefault();const form=e.currentTarget;
  const val=id=>node(id).value.trim();
- const b={game:val('game'),selection:val('selection'),odds:Number(val('odds')),stake:Number(val('stake')),book:val('book'),sport:val('sport'),status:val('status'),source:'Manual entry'};
+ const b={game:val('game'),selection:val('selection'),odds:Number(val('odds')),stake:Number(val('stake')),book:val('book'),sport:val('sport'),status:val('status'),timing:val('betTiming')||undefined,source:'Manual entry'};
  if(!b.game||!b.selection||!Number.isFinite(b.stake)||b.stake<=0)return;
  if(saveBet(b))form.reset();
 });
@@ -2001,11 +2029,13 @@ let latestStats=new Map(),latestGames=false;
   </style>
 <!-- END: Custom CSS Styling Blocks -->
 <link rel="stylesheet" href="./arena-live.css?v=20261103d">
-<link rel="stylesheet" href="./history-live.css?v=20261105a">
+<link rel="stylesheet" href="./history-live.css?v=20261115b">
+<link rel="stylesheet" href="./timing-live.css?v=20261115a">
 <link rel="stylesheet" href="./ladder-live.css?v=20261106a">
 <link rel="stylesheet" href="./tracker-live.css?v=20261109a">
 <script src="./arena-live.js?v=20261106b" defer></script>
-<script src="./history-live.js?v=20261105a" defer></script>
-<script src="./ladder-live.js?v=20261108a" defer></script>
+<script src="./history-live.js?v=20261115b" defer></script>
+<script src="./ladder-live.js?v=20261115a" defer></script>
 <script src="./tracker-live.js?v=20261109a" defer></script>
+<script src="./timing-live.js?v=20261115a" defer></script>
 </body></html>

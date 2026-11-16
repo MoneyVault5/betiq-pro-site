@@ -1,0 +1,9 @@
+/* Bet Lab — Live vs Pregame analytics breakdown panel. */
+#blTimingPanel .bl-timing-filters{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+#blTimingPanel .bl-timing-filter{padding:7px 13px;border-radius:8px;border:1px solid #334155;background:transparent;color:#94a3b8;font-weight:700;font-size:12px;cursor:pointer}
+#blTimingPanel .bl-timing-filter.active{color:#fcd34d;border-color:rgba(245,158,11,.65);background:rgba(245,158,11,.14)}
+#blTimingPanel .bl-timing-table{width:100%;border-collapse:collapse;font-size:13px;color:#e2e8f0}
+#blTimingPanel .bl-timing-table th,#blTimingPanel .bl-timing-table td{padding:8px 10px;border-bottom:1px solid #244359;text-align:right}
+#blTimingPanel .bl-timing-table th:first-child,#blTimingPanel .bl-timing-table td:first-child{text-align:left;color:#a5c5d5}
+#blTimingPanel .bl-timing-table thead th{color:#fcd34d;letter-spacing:.06em;font-size:12px}
+#blTimingPanel .bl-timing-note{color:#94a3b8;font-size:12px;margin:10px 0 0;line-height:1.5}

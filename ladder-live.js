@@ -64,7 +64,7 @@
     return null;
   }
   function payoutOf(t) {
-    try { return payoutFor(t); } catch (e) {
+    try { if (typeof receivedFor === "function") return receivedFor(t); return payoutFor(t); } catch (e) {
       var p = Number(t.payout); if (isFinite(p) && p > 0) return p;
       var st = Number(t.stake) || 0, od = Number(t.odds) || 0;
       return od === 0 ? 0 : st + (od > 0 ? st * od / 100 : st * 100 / Math.abs(od));

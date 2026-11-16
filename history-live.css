@@ -25,3 +25,21 @@
 #historyPage .hist-btn-delete{background:transparent;color:#FF3B5C;border-color:rgba(255,59,92,.55)}
 #historyPage .hist-btn-close{background:transparent;color:#94a3b8;border-color:#334155}
 #historyPage .hist-note{color:#64748b;font-size:11px;margin-top:10px;line-height:1.5}
+#historyPage .hist-chip-partial{color:#f5c46b;border-color:rgba(245,196,107,.55)}
+#historyPage .hist-fields label.hist-timing-field{grid-column:1/-1;color:#fcd34d;font-weight:700}
+#historyPage .hist-fields label.hist-timing-field select{border-color:rgba(245,158,11,.65);font-weight:700}
+#historyPage .hist-actual{color:#a5c5d5;font-size:12px;font-family:ui-monospace,Menlo,monospace;margin:12px 0 0}
+#historyPage .hist-cashout{border:1px solid rgba(56,223,255,.35);border-radius:10px;padding:12px;margin-top:14px;background:rgba(8,25,45,.6)}
+#historyPage .hist-cashout h5,#historyPage .hist-log h5{color:#7dd3fc;margin:0 0 8px;font-size:11px;letter-spacing:.12em}
+#historyPage .hist-co-line{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:#cbd5e1;padding:3px 0;border-bottom:1px solid rgba(36,67,91,.6)}
+#historyPage .hist-co-line strong{color:#f1f5f9}
+#historyPage .hist-co-entries{margin-top:8px;display:grid;gap:6px}
+#historyPage .hist-co-entry{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px;color:#e2e8f0;background:rgba(2,6,23,.6);border:1px solid #244359;border-radius:8px;padding:6px 9px}
+#historyPage .hist-co-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;align-items:end;margin-top:10px}
+#historyPage .hist-co-controls label{display:block;color:#94a3b8;font-size:11px;font-family:ui-monospace,Menlo,monospace}
+#historyPage .hist-co-controls input{display:block;width:100%;margin-top:4px;background:#020617;border:1px solid #334155;border-radius:8px;color:#f1f5f9;padding:8px;font-size:13px;box-sizing:border-box}
+#historyPage .hist-co-pcts{display:flex;gap:6px}
+#historyPage .hist-co-pct{background:transparent;color:#7dd3fc;border-color:rgba(125,211,252,.5)}
+#historyPage .hist-co-error{color:#FF3B5C;font-size:12px;margin:8px 0 0;min-height:0}
+#historyPage .hist-log{margin-top:14px}
+#historyPage .hist-log-entry{color:#94a3b8;font-size:11px;font-family:ui-monospace,Menlo,monospace;margin:4px 0;overflow-wrap:anywhere}
